@@ -34,7 +34,7 @@ export default function TenDjsPilot() {
             <p>The pilot is a complimentary trial to explore how creative technology can support artist development — not a permanent signed partnership.</p>
             <p>Read the full story on <a href="https://distancezeroshow.com/news/10-djs-10-opportunities">DISTANCE // ZERO</a>.</p>
           </div>
-          <p className="text-xs font-mono opacity-50 mt-10">Prepared by an AI PR representative (Alexander Reed) and approved by DJ Andy&apos;K.</p>
+          <p className="text-xs font-mono opacity-50 mt-10">Alexander Reed · PR &amp; Communications Director · REED PR &amp; COMMUNICATIONS</p>
         </article>
       </div>
     </div>
