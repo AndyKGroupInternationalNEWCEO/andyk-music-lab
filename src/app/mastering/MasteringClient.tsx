@@ -894,6 +894,44 @@ export default function MasteringClient() {
     }
   }, [isAdmin]);
 
+  // D//0 RECORDS job (31 Dec 2026): opened from a release in the Records Studio, the track loads by itself and the mastered
+  // WAV can be saved straight back to the release. Only the D//0 Studio addresses are accepted as the job's origin.
+  const [recordsJob, setRecordsJob] = useState<{ t: string; api: string; catalogue: string; artist: string; title: string } | null>(null);
+  const [recordsMsg, setRecordsMsg] = useState<string | null>(null);
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search), t = q.get("job"), from = q.get("from") ?? "";
+    const allowed = ["https://marketing.distancezeroshow.com", "https://records.distancezeroshow.com", "https://studio.distancezeroshow.com"];
+    if (!t || !allowed.includes(from)) return;
+    (async () => {
+      try {
+        setRecordsMsg("Loading the track from D//0 Records…");
+        const j = await fetch(`${from}/api/lab?t=${encodeURIComponent(t)}`).then((r) => r.json());
+        if (!j.audioUrl) { setRecordsMsg(j.error ?? "The track could not be loaded."); return; }
+        const blob = await fetch(j.audioUrl).then((r) => r.blob());
+        setRecordsJob({ t, api: from, catalogue: j.catalogue, artist: j.artist, title: j.title });
+        await handleFile(new File([blob], j.name || `${j.title}.wav`, { type: blob.type || "audio/wav" }));
+        setMetadata((m: MetadataState) => ({ ...m, title: j.title, artist: j.artist }));
+        setRecordsMsg(`${j.catalogue} · ${j.artist} — ${j.title} loaded from D//0 Records. Master it, then “Save to D//0 Records”.`);
+      } catch { setRecordsMsg("The track could not be loaded from D//0 Records."); }
+    })();
+  }, [handleFile]);
+  const saveToRecords = async () => {
+    if (!recordsJob || !result) return;
+    try {
+      setRecordsMsg("Saving the master to D//0 Records…");
+      const wav = await fetch(result.url).then((r) => r.blob());
+      const post = (b: Record<string, unknown>) => fetch(`${recordsJob.api}/api/lab`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ t: recordsJob.t, ...b }) }).then((r) => r.json());
+      const up = await post({ op: "upload", size: wav.size });
+      if (!up.url || !up.ticket) { setRecordsMsg(up.error ?? "The upload could not start."); return; }
+      const ok = await new Promise<boolean>((done) => { const x = new XMLHttpRequest(), b = new FormData(); b.append("cacheControl", "3600"); b.append("", wav, "master.wav");
+        x.open("PUT", up.url); x.setRequestHeader("x-upsert", "false"); x.upload.onprogress = (e) => { if (e.lengthComputable) setRecordsMsg(`Saving to D//0 Records… ${Math.round((e.loaded / e.total) * 100)} %`); };
+        x.onload = () => done(x.status >= 200 && x.status < 300); x.onerror = () => done(false); x.send(b); });
+      if (!ok) { setRecordsMsg("The upload was interrupted. Please try again."); return; }
+      const c = await post({ op: "complete", ticket: up.ticket });
+      setRecordsMsg(c.ok ? `Saved to D//0 Records as master v${c.version} of ${recordsJob.catalogue}. You can close this tab.` : c.error ?? "The master could not be recorded.");
+    } catch { setRecordsMsg("Saving to D//0 Records failed. Please try again."); }
+  };
+
   const handleRefFile = useCallback(async (f: File) => {
     try {
       const ab = await f.arrayBuffer();
@@ -1354,10 +1392,12 @@ td:last-child{font-weight:600}
             {result && (
               <div className="glass-card rounded-2xl p-5 animate-fade-up">
                 <div style={{ fontSize: 11, fontFamily: "var(--font-mono)", letterSpacing: "0.12em", textTransform: "uppercase", color: "var(--color-muted-2)", marginBottom: 14 }}>Download</div>
+                {recordsMsg && <div style={{ fontSize: 12, color: "#d6b77d", marginBottom: 12 }}>{recordsMsg}</div>}
                 <div style={{ fontSize: 12, color: "var(--color-muted-2)", fontFamily: "var(--font-mono)", marginBottom: 14 }}>
                   {metadata.title || file?.name?.replace(/\.[^.]+$/,"") || "master"}_master
                 </div>
                 <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                  {recordsJob && <button onClick={saveToRecords} className="download-btn" style={{ borderColor: "#d6b77d", color: "#d6b77d" }}>Save to D//0 Records</button>}
                   <button onClick={download} className="download-btn">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                     WAV
